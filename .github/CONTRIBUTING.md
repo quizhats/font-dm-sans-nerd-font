@@ -8,9 +8,9 @@ publishes it via GitHub Releases and the `quizhats/homebrew-fonts` Homebrew tap.
 Requires Docker.
 
 ```sh
-./scripts/patch.sh              # patch src/ -> out/ (12 patched TTFs)
+./scripts/patch.sh              # instance + patch src/ -> out/ (18 patched TTFs)
 python3 -m pip install fonttools
-python3 scripts/verify.py out   # assert 12 Nerd Font TTFs
+python3 scripts/verify.py out   # assert 18 Nerd Font TTFs
 ./scripts/package.sh 0.0.0-dev  # zip + sha256 -> dist/
 ```
 
@@ -28,11 +28,11 @@ Do not commit patched output; `out/` and `dist/` are gitignored and CI builds th
 
 ## Releases
 
-Releases are automated with
-[release-please](https://github.com/googleapis/release-please). Do not hand-edit
-versions or push tags manually. Merging conventional commits into `main` maintains
-a release PR that, when merged, tags the version and publishes the release (build,
-verify, attest, upload) in one run.
+Releases are cut by pushing a semver `vX.Y.Z` tag. The `release.yml` workflow then
+patches, verifies, packages, attaches a build-provenance attestation, and creates the
+GitHub Release in one run. The `quizhats/homebrew-fonts` tap watches releases and
+bumps its own cask (verifying the attestation), so this repo holds no cross-repo
+credentials.
 
 ## Good things to contribute
 
