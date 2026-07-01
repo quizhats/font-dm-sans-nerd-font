@@ -46,5 +46,6 @@ credentials.
 ## License
 
 Fonts: SIL Open Font License 1.1 (see `src/OFL.txt`). DM Sans is a trademark of
-its respective owners; the patched build is renamed "DM Sans Nerd Font" per the
-OFL Reserved Font Name clause. Build scripts: MIT (see `LICENSE`).
+its respective owners; the patched build is renamed (the patcher emits the family
+"DMSans Nerd Font") per the OFL Reserved Font Name clause. Build scripts: MIT (see
+`LICENSE`).
