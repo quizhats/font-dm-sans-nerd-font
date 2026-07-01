@@ -58,7 +58,7 @@ plus icons and supply-chain pinning.** We diverge from upstream only where we mu
   - The exact upstream commit/tag is recorded at vendoring time and in the release
     notes.
 - License: OFL-1.1. The Reserved Font Name clause requires the patched output be
-  renamed; `font-patcher` renames it to "DM Sans Nerd Font", so the build is
+  renamed; `font-patcher` renames it (to "DMSans Nerd Font"), so the build is
   license-clean by construction. Upstream `OFL.txt` is vendored verbatim in `src/`.
 
 ## Distribution targets
@@ -119,7 +119,8 @@ matches what CI and `verify.py` use.
 
 One docker run over `build/static/`, mirroring the upstream single-form model:
 
-- `--complete --careful` → family "DM Sans Nerd Font".
+- `--complete --careful` → family "DMSans Nerd Font" (patcher collapses the space;
+  matches dm-mono's "DMMono Nerd Font").
 
 `--careful` avoids overwriting glyphs already present in DM Sans. Result: 18 statics ×
 1 flavor = **18 patched TTFs**. The **Mono** and **Propo** flavors are intentionally
@@ -199,8 +200,13 @@ the patcher output and are filled in once a build runs; expected shape
 
 ## Naming
 
-Patched family renamed "DM Sans Nerd Font" per the OFL Reserved Font Name clause, done
-automatically by `font-patcher`. README carries the same license note as dm-mono.
+`font-patcher` renames the family automatically (satisfying the OFL Reserved Font Name
+clause). The pre-patch static family is `DM Sans`; the patched family the patcher emits
+is `DMSans Nerd Font` — it collapses the internal space when building the Nerd Font
+name, exactly as DM Mono yields `DMMono Nerd Font` from `DM Mono` (confirmed by patching
+a DM Mono static). Patched filenames are `DMSansNerdFont-<Weight>.ttf`. The cask's
+`name` display label may still read "DM Sans Nerd Font" (cosmetic, mirroring dm-mono).
+README carries the same license note as dm-mono.
 
 ## Out of scope (v1)
 
