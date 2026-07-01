@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# Serialize runs so back-to-back merges to main do not race on the release PR /
+# manifest; never cancel an in-progress release build.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 jobs:
   release-please:
     runs-on: ubuntu-latest

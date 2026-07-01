@@ -1,11 +1,11 @@
-# DM Sans Nerd Font — Design
+# DM Sans Nerd Font - Design
 
 Date: 2026-07-01
 Status: Approved (pending spec review)
 
 ## Goal
 
-Produce and publish a Nerd Fonts–patched build of Google's **DM Sans** (which is not
+Produce and publish a Nerd Fonts-patched build of Google's **DM Sans** (which is not
 in the official Nerd Fonts collection). Distribute via a versioned **GitHub Release**
 (source of truth) and a **Homebrew tap cask** that points at the Release assets.
 
@@ -17,7 +17,7 @@ both forced by the source material rather than chosen:
    statics, so an **instancing stage** runs before patching.
 2. To match the upstream Homebrew `font-dm-sans` cask, which ships a **single form**
    of the font across its **full weight range**, this build ships **one flavor**
-   (Standard) across **all 9 named weights** — not dm-mono's two-flavor pattern.
+   (Standard) across **all 9 named weights** - not dm-mono's two-flavor pattern.
 
 ## Parity target: the upstream `font-dm-sans` cask
 
@@ -34,14 +34,14 @@ cask "font-dm-sans" do
 end
 ```
 
-The full weight range (100–1000) and optical-size range (9–40) live inside those two
+The full weight range (100-1000) and optical-size range (9-40) live inside those two
 files; the OS selects an instance at render time. There is no static weight set and no
 "flavor" split to mirror.
 
 Our build is the faithful Nerd Font analog of that: **all named weights, single form,
 plus icons and supply-chain pinning.** We diverge from upstream only where we must:
 
-- We **synthesize statics** (upstream is variable) — the patcher requires it.
+- We **synthesize statics** (upstream is variable) - the patcher requires it.
 - We **pin a single opsz = 14** (text optical size). A static cannot carry a live
   axis; the font's own `fvar` default is 9 (the caption design = axis minimum), so we
   override to 14 as the general-purpose text pin.
@@ -53,8 +53,8 @@ plus icons and supply-chain pinning.** We diverge from upstream only where we mu
 
 - Upstream: DM Sans, the 2023 Colophon variable redesign, vendored from
   `googlefonts/dm-fonts` (OFL-1.1). Two variable TTFs:
-  - `DMSans[opsz,wght].ttf` — roman, axes opsz 9–40, wght 100–1000.
-  - `DMSans-Italic[opsz,wght].ttf` — italic, same axes.
+  - `DMSans[opsz,wght].ttf` - roman, axes opsz 9-40, wght 100-1000.
+  - `DMSans-Italic[opsz,wght].ttf` - italic, same axes.
   - The exact upstream commit/tag is recorded at vendoring time and in the release
     notes.
 - License: OFL-1.1. The Reserved Font Name clause requires the patched output be
@@ -63,7 +63,7 @@ plus icons and supply-chain pinning.** We diverge from upstream only where we mu
 
 ## Distribution targets
 
-1. **GitHub Release** on `quizhats/font-dm-sans-nerd-font` — the canonical artifact.
+1. **GitHub Release** on `quizhats/font-dm-sans-nerd-font` - the canonical artifact.
 2. **Homebrew cask** in the separate tap repo `quizhats/homebrew-fonts`. Install UX:
    `brew tap quizhats/fonts && brew install --cask font-dm-sans-nerd-font`.
 
@@ -79,7 +79,7 @@ src/ (2 variable TTFs + OFL)
 
 ### Static matrix
 
-Instance **all 9 named weights**, each roman + italic = **18 statics** — the static
+Instance **all 9 named weights**, each roman + italic = **18 statics** - the static
 projection of the full weight range the upstream variable font exposes.
 
 | weight    | wght value | roman | italic |
@@ -143,7 +143,7 @@ upstream, not dm-mono's two-flavor pattern.
 - **`ci.yml`** (PR + push to main): runs `instance` + `patch.sh` + `verify.py` as a
   smoke test to prove the build still works on the current sources/patcher. Publishes
   nothing. Top-level `permissions: contents: read`.
-- **`release-please.yml`** (trigger: push to main), credless model — top-level
+- **`release-please.yml`** (trigger: push to main), credless model - top-level
   `permissions: contents: read`. Two jobs:
   1. `release-please` (perms `contents: write`, `pull-requests: write`): maintains a
      release PR from Conventional Commits (`release-type: simple`, manifest mode, tags
@@ -211,7 +211,7 @@ the patcher output and are filled in once a build runs; expected shape
 
 `font-patcher` renames the family automatically (satisfying the OFL Reserved Font Name
 clause). The pre-patch static family is `DM Sans`; the patched family the patcher emits
-is `DMSans Nerd Font` — it collapses the internal space when building the Nerd Font
+is `DMSans Nerd Font` - it collapses the internal space when building the Nerd Font
 name, exactly as DM Mono yields `DMMono Nerd Font` from `DM Mono` (confirmed by patching
 a DM Mono static). Patched filenames are `DMSansNerdFont-<Weight>.ttf`. The cask's
 `name` display label may still read "DM Sans Nerd Font" (cosmetic, mirroring dm-mono).

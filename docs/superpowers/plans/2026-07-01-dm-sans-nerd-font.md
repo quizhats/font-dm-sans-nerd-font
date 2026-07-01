@@ -15,7 +15,7 @@
 - fontTools in CI: `4.63.0`.
 - Instancer/verify runtime image, pinned by digest (the `nerdfonts/patcher` image does NOT bundle fontTools): `python:3.12-slim@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf`, running `pip install --quiet fonttools==4.63.0` at build time. This preserves the "you only need Docker" local-build promise.
 - opsz pin: every weight is instanced at **opsz=14** (text optical size). The font's `fvar` default is 9 (= axis minimum, caption design); overridden to 14 by decision.
-- Patched font family, as emitted by `font-patcher`: `DMSans Nerd Font` (the patcher collapses the space when building the Nerd Font family, exactly as DM Mono yields `DMMono Nerd Font` from `DM Mono` — confirmed by patching a DM Mono static). The pre-patch static family is `DM Sans` (with space). Renamed per the OFL Reserved Font Name clause. Standard flavor ONLY — no Mono, no Propo. (The cask's `name` display label may still read "DM Sans Nerd Font", mirroring dm-mono's cosmetic label.)
+- Patched font family, as emitted by `font-patcher`: `DMSans Nerd Font` (the patcher collapses the space when building the Nerd Font family, exactly as DM Mono yields `DMMono Nerd Font` from `DM Mono` - confirmed by patching a DM Mono static). The pre-patch static family is `DM Sans` (with space). Renamed per the OFL Reserved Font Name clause. Standard flavor ONLY - no Mono, no Propo. (The cask's `name` display label may still read "DM Sans Nerd Font", mirroring dm-mono's cosmetic label.)
 - Expected patched TTF count: **18** (9 named weights × roman/italic × 1 flavor).
 - Release asset name: `DMSansNerdFont-v<version>.zip` (+ `.sha256`, + loose TTFs).
 - Actions pinned to the same commit SHAs the sibling uses: `actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0` (v7.0.0), `actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32` (v4.1.0), `softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b` (v3.0.1).
@@ -55,7 +55,7 @@ cp "$S/.github/SECURITY.md" .github/SECURITY.md
 cp "$S/.github/ISSUE_TEMPLATE/config.yml" .github/ISSUE_TEMPLATE/config.yml
 ```
 
-Note: do NOT copy `.superpowers/sdd/task-*.md` or `review-*.diff` — those are the sibling's execution history. Our own execution regenerates them.
+Note: do NOT copy `.superpowers/sdd/task-*.md` or `review-*.diff` - those are the sibling's execution history. Our own execution regenerates them.
 
 - [ ] **Step 2: Rewrite repo-name and font-name references**
 
@@ -379,7 +379,7 @@ for p in sorted(os.listdir("/o")):
 print("OK: all 18 patched families are 'DMSans Nerd Font'")
 PY
 ```
-Expected: ends `Patched TTFs produced: 18`, `patched: 18`, `out/` lists `DMSansNerdFont-Regular.ttf`, `DMSansNerdFont-BoldItalic.ttf`, etc., and `OK: all 18 patched families are 'DMSans Nerd Font'`. **Record the exact filenames** — Task 8 (cask) needs them. (Family has no space after "DM" — the patcher's behavior, matching dm-mono's `DMMono Nerd Font`.)
+Expected: ends `Patched TTFs produced: 18`, `patched: 18`, `out/` lists `DMSansNerdFont-Regular.ttf`, `DMSansNerdFont-BoldItalic.ttf`, etc., and `OK: all 18 patched families are 'DMSans Nerd Font'`. **Record the exact filenames** - Task 8 (cask) needs them. (Family has no space after "DM" - the patcher's behavior, matching dm-mono's `DMMono Nerd Font`.)
 
 - [ ] **Step 3: Commit**
 
