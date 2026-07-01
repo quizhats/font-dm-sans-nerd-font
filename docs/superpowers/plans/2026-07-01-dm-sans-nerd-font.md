@@ -13,6 +13,8 @@
 - Patcher image, pinned by digest (same as sibling; re-confirm during Task 4): `nerdfonts/patcher@sha256:5d7ffcb702a7c14eeda9b107f9dadd6d250dedf9d1f0993d966b4fd8337c47a6`
 - Upstream source, pinned commit: `googlefonts/dm-fonts@4412393b7d2de9fe7a92064c2dce9b5af5d7fd26`
 - fontTools in CI: `4.63.0`.
+- Instancer/verify runtime image, pinned by digest (the `nerdfonts/patcher` image does NOT bundle fontTools): `python:3.12-slim@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf`, running `pip install --quiet fonttools==4.63.0` at build time. This preserves the "you only need Docker" local-build promise.
+- opsz pin: every weight is instanced at **opsz=14** (text optical size). The font's `fvar` default is 9 (= axis minimum, caption design); overridden to 14 by decision.
 - Patched family names: `DM Sans Nerd Font` (renamed by `font-patcher` per OFL Reserved Font Name clause). Standard flavor ONLY — no Mono, no Propo.
 - Expected patched TTF count: **18** (9 named weights × roman/italic × 1 flavor).
 - Release asset name: `DMSansNerdFont-v<version>.zip` (+ `.sha256`, + loose TTFs).
@@ -150,7 +152,7 @@ git commit -S -m "feat: vendor DM Sans variable sources (dm-fonts@4412393)"
 
 ### Task 3: Instancing script (variable → 18 statics)
 
-New `scripts/instance.py`: pin opsz to the font default, wght to each of the 9 named instances, for both source files; write 18 statics to `build/static/`.
+New `scripts/instance.py`: pin opsz to **14**, wght to each of the 9 named instances, for both source files; write 18 statics to `build/static/`. Runs inside the pinned `python:3.12-slim` image (not the patcher image, which lacks fontTools).
 
 **Files:**
 - Create: `scripts/instance.py`
@@ -158,7 +160,7 @@ New `scripts/instance.py`: pin opsz to the font default, wght to each of the 9 n
 
 **Interfaces:**
 - Consumes: `src/*.ttf` (Task 2).
-- Produces: 18 static TTFs in `build/static/` (env `SRC_DIR`, `BUILD_DIR` overridable; defaults `src`, `build/static`). Each static has no `fvar` table and a name-table family/subfamily reflecting its weight. This is the input `patch.sh` (Task 4) consumes.
+- Produces: 18 static TTFs in `build/static/` (env `SRC_DIR`, `BUILD_DIR` overridable; defaults `src`, `build/static`). Each static has no `fvar` table (opsz+wght fully pinned) and a name-table family/subfamily reflecting its weight. This is the input `patch.sh` (Task 4) consumes. Runs via the pinned `python:3.12-slim` image with `fonttools==4.63.0`.
 
 - [ ] **Step 1: Write `scripts/instance.py`**
 
@@ -166,9 +168,9 @@ New `scripts/instance.py`: pin opsz to the font default, wght to each of the 9 n
 #!/usr/bin/env python3
 """Instance DM Sans variable fonts into 18 static named-weight TTFs.
 
-For each source variable TTF, pin opsz to the axis default and wght to each
-distinct fvar named-instance value, producing one static per weight. Runs
-inside the pinned nerdfonts/patcher image, which bundles fontTools.
+For each source variable TTF, pin opsz to 14 (text optical size) and wght to
+each distinct fvar named-instance value, producing one static per weight. Runs
+inside a pinned python:3.12-slim image with fonttools installed.
 """
 import os
 from fontTools import ttLib
@@ -177,17 +179,13 @@ from fontTools.varLib.instancer import instantiateVariableFont
 SRC_DIR = os.environ.get("SRC_DIR", "src")
 BUILD_DIR = os.environ.get("BUILD_DIR", "build/static")
 
-
-def axis_default(font, tag):
-    for a in font["fvar"].axes:
-        if a.axisTag == tag:
-            return a.defaultValue
-    return None
+# Text optical size. The font's fvar opsz default is 9 (caption/min); we
+# override to 14 as the general-purpose text pin (project decision).
+OPSZ_PIN = 14
 
 
 def weight_locations(font):
-    """One location dict per distinct wght named instance, opsz pinned to default."""
-    opsz = axis_default(font, "opsz")
+    """One location dict per distinct wght named instance, opsz pinned to 14."""
     locs, seen = [], set()
     for inst in font["fvar"].instances:
         wght = inst.coordinates.get("wght")
@@ -197,10 +195,7 @@ def weight_locations(font):
         if key in seen:
             continue
         seen.add(key)
-        loc = {"wght": wght}
-        if opsz is not None:
-            loc["opsz"] = opsz
-        locs.append(loc)
+        locs.append({"opsz": OPSZ_PIN, "wght": wght})
     return locs
 
 
@@ -235,14 +230,16 @@ if __name__ == "__main__":
 
 ```bash
 cd ~/github/quizhats/font-dm-sans-nerd-font
-IMG='nerdfonts/patcher@sha256:5d7ffcb702a7c14eeda9b107f9dadd6d250dedf9d1f0993d966b4fd8337c47a6'
+FT='python:3.12-slim@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf'
 rm -rf build/static && mkdir -p build/static
-docker run --rm -v "$PWD:/w:Z" -w /w --entrypoint python3 "$IMG" scripts/instance.py
+docker run --rm -v "$PWD:/w:Z" -w /w "$FT" \
+  sh -c "pip install --quiet fonttools==4.63.0 && python3 scripts/instance.py"
 n=$(find build/static -name '*.ttf' | wc -l | tr -d ' ')
 echo "static count: $n"
 test "$n" -eq 18 || { echo "FAIL expected 18 got $n"; exit 1; }
-# assert each is static (no fvar) and unique
-docker run --rm -v "$PWD/build/static:/s:Z" --entrypoint python3 "$IMG" - <<'PY'
+# assert each is static (no fvar), unique styles, and opsz baked to 14
+docker run --rm -i -v "$PWD/build/static:/s:Z" "$FT" \
+  sh -c "pip install --quiet fonttools==4.63.0 && python3 -" <<'PY'
 import os
 from fontTools import ttLib
 fams = []
@@ -254,7 +251,7 @@ assert len(set(fams)) == 18, f"expected 18 unique styles, got {len(set(fams))}"
 print("OK: 18 unique static styles, none variable")
 PY
 ```
-Expected: `static count: 18`, then `OK: 18 unique static styles, none variable`. If the count is wrong, iterate on `weight_locations` (e.g. duplicate wght across opsz) until it passes.
+Expected: `static count: 18`, then `OK: 18 unique static styles, none variable`. If the count is wrong, iterate on `weight_locations` (e.g. duplicate wght across opsz) until it passes. Note: the `-i` on the second `docker run` is required for the heredoc to reach `python3 -`.
 
 - [ ] **Step 3: Commit**
 
@@ -290,6 +287,8 @@ set -euo pipefail
 
 # Pinned by digest for reproducibility and supply-chain integrity.
 PATCHER_IMAGE="nerdfonts/patcher@sha256:5d7ffcb702a7c14eeda9b107f9dadd6d250dedf9d1f0993d966b4fd8337c47a6"
+# fontTools runtime: the patcher image does NOT bundle fontTools.
+FONTTOOLS_IMAGE="python:3.12-slim@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf"
 SRC_DIR="${SRC_DIR:-$(pwd)/src}"
 BUILD_DIR="${BUILD_DIR:-$(pwd)/build/static}"
 OUT_DIR="${OUT_DIR:-$(pwd)/out}"
@@ -297,11 +296,12 @@ OUT_DIR="${OUT_DIR:-$(pwd)/out}"
 rm -rf "$BUILD_DIR" "$OUT_DIR"
 mkdir -p "$BUILD_DIR" "$OUT_DIR"
 
-# 1. Variable -> 18 statics, using fontTools bundled in the patcher image.
+# 1. Variable -> 18 statics via fontTools in a pinned python image.
 docker run --rm \
   -v "$(pwd):/w:Z" -w /w \
   -e SRC_DIR="/w/src" -e BUILD_DIR="/w/build/static" \
-  --entrypoint python3 "$PATCHER_IMAGE" scripts/instance.py
+  "$FONTTOOLS_IMAGE" \
+  sh -c "pip install --quiet fonttools==4.63.0 && python3 scripts/instance.py"
 
 # 2. Patch the statics (Standard flavor). --careful keeps existing glyphs.
 docker run --rm \
@@ -370,10 +370,11 @@ print(f"OK: {len(ttfs)} patched TTFs, all Nerd Font families")
 
 ```bash
 cd ~/github/quizhats/font-dm-sans-nerd-font
-IMG='nerdfonts/patcher@sha256:5d7ffcb702a7c14eeda9b107f9dadd6d250dedf9d1f0993d966b4fd8337c47a6'
-docker run --rm -v "$PWD:/w:Z" -w /w --entrypoint python3 "$IMG" scripts/verify.py out
+FT='python:3.12-slim@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf'
+docker run --rm -v "$PWD:/w:Z" -w /w "$FT" \
+  sh -c "pip install --quiet fonttools==4.63.0 && python3 scripts/verify.py out"
 ```
-Expected: `OK: 18 patched TTFs, all Nerd Font families`.
+Expected: `OK: 18 patched TTFs, all Nerd Font families`. (CI runs `verify.py` with runner-installed fonttools instead, per Task 7 - same pinned version.)
 
 - [ ] **Step 3: Commit**
 
@@ -665,8 +666,8 @@ Requires Docker.
 ```
 
 `patch.sh` instances the two variable source files into 18 static weights
-(fontTools, run inside the pinned patcher image), then patches them with the
-pinned `nerdfonts/patcher` image.
+(fontTools, run inside a pinned `python:3.12-slim` image), then patches them
+with the pinned `nerdfonts/patcher` image. Docker is the only local dependency.
 
 ## Releasing
 
@@ -711,9 +712,9 @@ After Task 9, run the full pipeline end-to-end once more and confirm green, then
 ```bash
 cd ~/github/quizhats/font-dm-sans-nerd-font
 ./scripts/patch.sh \
-  && docker run --rm -v "$PWD:/w:Z" -w /w --entrypoint python3 \
-       'nerdfonts/patcher@sha256:5d7ffcb702a7c14eeda9b107f9dadd6d250dedf9d1f0993d966b4fd8337c47a6' \
-       scripts/verify.py out \
+  && docker run --rm -v "$PWD:/w:Z" -w /w \
+       'python:3.12-slim@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf' \
+       sh -c "pip install --quiet fonttools==4.63.0 && python3 scripts/verify.py out" \
   && ./scripts/package.sh 0.0.1 \
   && echo "FULL BUILD GREEN"
 ```

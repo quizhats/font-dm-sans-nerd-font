@@ -42,8 +42,9 @@ Our build is the faithful Nerd Font analog of that: **all named weights, single 
 plus icons and supply-chain pinning.** We diverge from upstream only where we must:
 
 - We **synthesize statics** (upstream is variable) — the patcher requires it.
-- We **pin a single opsz** (a static cannot carry a live axis; upstream ships no
-  discrete opsz statics to match).
+- We **pin a single opsz = 14** (text optical size). A static cannot carry a live
+  axis; the font's own `fvar` default is 9 (the caption design = axis minimum), so we
+  override to 14 as the general-purpose text pin.
 - We **pin inputs and sign outputs** (upstream trusts a live `:no_check` git branch;
   we pin the upstream commit, pin the patcher digest, sha256 the zip, and attest build
   provenance).
@@ -96,20 +97,23 @@ projection of the full weight range the upstream variable font exposes.
 (Exact `wght` values and the named-instance list are read from the font's `fvar` /
 STAT tables at build time, not hardcoded to this table.)
 
-The opsz axis is pinned to the variable font's **default** value (read from `fvar`;
-surfaced if it is not the expected text size). Single opsz only.
+The opsz axis is pinned to **14** (text optical size). The font's own `fvar` default
+is 9 (= axis minimum, the caption design); we override to 14 as the general-purpose
+text pin. Single opsz only.
 
 ### `scripts/instance.py`
 
-Uses fontTools `varLib.instancer`. For each named weight, pin `opsz=<default>` and
+Uses fontTools `varLib.instancer`. For each named weight, pin `opsz=14` and
 `wght=<value>` on both the roman and italic source, with the name table updated so
 each static inherits its correct weight/style names from the font's STAT table. Writes
 18 static TTFs into `build/static/` (gitignored intermediate).
 
-The instancer runs **inside the pinned `nerdfonts/patcher` Docker image** (which
-bundles fontTools). This keeps "you only need Docker" true for local builds and pins
-the instancer to the same image digest as the patcher — one supply-chain surface, no
-separate local Python/fonttools dependency.
+The instancer runs **inside a pinned `python:3.12-slim` image**
+(`sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf`) that
+installs `fonttools==4.63.0` at build time. The `nerdfonts/patcher` image does **not**
+bundle fontTools, so it cannot host the instancer. Running instancing in a container
+keeps "you only need Docker" true for local builds, and the pinned fontTools version
+matches what CI and `verify.py` use.
 
 ### Patching (`scripts/patch.sh`)
 
@@ -207,11 +211,11 @@ automatically by `font-patcher`. README carries the same license note as dm-mono
 
 ## Open items to confirm during implementation
 
-- Exact upstream `googlefonts/dm-fonts` commit/tag and the two variable TTF filenames.
-- The variable font's default opsz value and the exact named-instance list (assert
-  from `fvar` / STAT, don't guess).
-- Exact `nerdfonts/patcher` image digest and its precise CLI flags / mount layout.
+- The exact named-instance list (assert from `fvar` / STAT, don't guess). The `fvar`
+  opsz default is **9** (recorded from the vendored fonts); we pin **opsz=14** by
+  decision, not the default.
 - Exact patched TTF filenames the patcher emits (drives the cask `font` stanzas).
 - fontTools `varLib.instancer` invocation for a clean static with correct name table,
-  run via the patcher image's bundled Python.
+  run via the pinned `python:3.12-slim` image (the `nerdfonts/patcher` image does not
+  bundle fontTools).
 ```
