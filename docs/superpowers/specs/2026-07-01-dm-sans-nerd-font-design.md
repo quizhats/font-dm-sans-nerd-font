@@ -9,11 +9,44 @@ Produce and publish a Nerd Fonts–patched build of Google's **DM Sans** (which 
 in the official Nerd Fonts collection). Distribute via a versioned **GitHub Release**
 (source of truth) and a **Homebrew tap cask** that points at the Release assets.
 
-This repo mirrors its sibling `quizhats/font-dm-mono-nerd-font` in structure, CI,
-release flow, and supply-chain hardening. It differs in exactly one place: DM Sans
-ships as a **variable font**, and the Nerd Fonts patcher only operates on static
-fonts, so an **instancing stage** runs before patching. Everything downstream is
-identical to dm-mono.
+This repo reuses its sibling `quizhats/font-dm-mono-nerd-font` for structure, CI,
+release flow, and supply-chain hardening. It differs from that sibling in two ways,
+both forced by the source material rather than chosen:
+
+1. DM Sans ships as a **variable font**; the Nerd Fonts patcher only operates on
+   statics, so an **instancing stage** runs before patching.
+2. To match the upstream Homebrew `font-dm-sans` cask, which ships a **single form**
+   of the font across its **full weight range**, this build ships **one flavor**
+   (Standard) across **all 9 named weights** — not dm-mono's two-flavor pattern.
+
+## Parity target: the upstream `font-dm-sans` cask
+
+The official cask (`homebrew/cask`, `Casks/font/font-d/font-dm-sans.rb`) installs the
+font as **two variable files, one form, no flavor concept**:
+
+```ruby
+cask "font-dm-sans" do
+  version :latest
+  sha256 :no_check
+  url "https://github.com/google/fonts.git", ... only_path: "ofl/dmsans"
+  font "DMSans-Italic[opsz,wght].ttf"
+  font "DMSans[opsz,wght].ttf"
+end
+```
+
+The full weight range (100–1000) and optical-size range (9–40) live inside those two
+files; the OS selects an instance at render time. There is no static weight set and no
+"flavor" split to mirror.
+
+Our build is the faithful Nerd Font analog of that: **all named weights, single form,
+plus icons and supply-chain pinning.** We diverge from upstream only where we must:
+
+- We **synthesize statics** (upstream is variable) — the patcher requires it.
+- We **pin a single opsz** (a static cannot carry a live axis; upstream ships no
+  discrete opsz statics to match).
+- We **pin inputs and sign outputs** (upstream trusts a live `:no_check` git branch;
+  we pin the upstream commit, pin the patcher digest, sha256 the zip, and attest build
+  provenance).
 
 ## Inputs and licensing
 
@@ -33,72 +66,71 @@ identical to dm-mono.
 2. **Homebrew cask** in the separate tap repo `quizhats/homebrew-fonts`. Install UX:
    `brew tap quizhats/fonts && brew install --cask font-dm-sans-nerd-font`.
 
-## The one difference from dm-mono: instancing
-
-DM Mono ships static TTFs, so its pipeline was `src → patch → package`. DM Sans ships
-two **variable** TTFs, and the Nerd Fonts patcher only eats statics. So a stage slots
-in front:
+## Pipeline
 
 ```
 src/ (2 variable TTFs + OFL)
-  → instance   → build/static/ (6 statics)
-  → patch      → out/ (12 patched TTFs)
-  → verify     → (assert 12, all "Nerd Font")
+  → instance   → build/static/ (18 statics)
+  → patch      → out/ (18 patched TTFs, one flavor)
+  → verify     → (assert 18, all "Nerd Font")
   → package    → dist/ (zip + loose TTFs + sha256)
 ```
 
 ### Static matrix
 
-Mirror dm-mono's weight lineup exactly: **Light, Regular, Medium**, each roman +
-italic = **6 statics**. The opsz axis is pinned to the variable font's default value
-(read from the `fvar` table at build time; not hardcoded to a guess). If the default
-is not 14 it is surfaced before locking.
+Instance **all 9 named weights**, each roman + italic = **18 statics** — the static
+projection of the full weight range the upstream variable font exposes.
 
-| weight   | wght value | roman | italic |
-|----------|-----------:|:-----:|:------:|
-| Light    | 300        | ✓     | ✓      |
-| Regular  | 400        | ✓     | ✓      |
-| Medium   | 500        | ✓     | ✓      |
+| weight    | wght value | roman | italic |
+|-----------|-----------:|:-----:|:------:|
+| Thin      | 100        | ✓     | ✓      |
+| ExtraLight| 200        | ✓     | ✓      |
+| Light     | 300        | ✓     | ✓      |
+| Regular   | 400        | ✓     | ✓      |
+| Medium    | 500        | ✓     | ✓      |
+| SemiBold  | 600        | ✓     | ✓      |
+| Bold      | 700        | ✓     | ✓      |
+| ExtraBold | 800        | ✓     | ✓      |
+| Black     | 900        | ✓     | ✓      |
+
+(Exact `wght` values and the named-instance list are read from the font's `fvar` /
+STAT tables at build time, not hardcoded to this table.)
+
+The opsz axis is pinned to the variable font's **default** value (read from `fvar`;
+surfaced if it is not the expected text size). Single opsz only.
 
 ### `scripts/instance.py`
 
-Uses fontTools `varLib.instancer`. For each of the 3 weights, pin `opsz=<default>` and
-`wght=<value>` on both the roman and italic source, with the name table updated
-(`--update-name-table` semantics) so each static inherits its correct weight/style
-names from the font's STAT table. Writes 6 static TTFs into `build/static/`
-(gitignored intermediate).
+Uses fontTools `varLib.instancer`. For each named weight, pin `opsz=<default>` and
+`wght=<value>` on both the roman and italic source, with the name table updated so
+each static inherits its correct weight/style names from the font's STAT table. Writes
+18 static TTFs into `build/static/` (gitignored intermediate).
 
 The instancer runs **inside the pinned `nerdfonts/patcher` Docker image** (which
 bundles fontTools). This keeps "you only need Docker" true for local builds and pins
 the instancer to the same image digest as the patcher — one supply-chain surface, no
 separate local Python/fonttools dependency.
 
-## Build pipeline
+### Patching (`scripts/patch.sh`)
 
-Patching uses the official **`nerdfonts/patcher`** Docker image, **pinned by digest**
-(same digest as dm-mono, re-confirmed during implementation). `scripts/patch.sh` runs
-the image twice over `build/static/`:
+One docker run over `build/static/`, mirroring the upstream single-form model:
 
-- Standard flavor → `out/`: `--complete --careful`
-  → family "DM Sans Nerd Font" (icons may be up to double-width).
-- Mono flavor → `out/`: `--complete --careful --mono`
-  → family "DM Sans Nerd Font Mono" (all icons forced single-cell).
+- `--complete --careful` → family "DM Sans Nerd Font".
 
-`--careful` avoids overwriting glyphs already present in DM Sans. Result: 6 statics ×
-2 flavors = **12 patched TTFs**.
+`--careful` avoids overwriting glyphs already present in DM Sans. Result: 18 statics ×
+1 flavor = **18 patched TTFs**. The **Mono** and **Propo** flavors are intentionally
+not shipped: upstream `font-dm-sans` has no flavor split, and this build tracks
+upstream, not dm-mono's two-flavor pattern.
 
-The **Propo** flavor is intentionally not shipped: dm-mono did not ship it, and this
-repo is a deliberate dm-mono clone.
-
-`scripts/package.sh <version>`:
+### Package (`scripts/package.sh <version>`)
 
 - Collects all patched TTFs into one release asset `DMSansNerdFont-v<version>.zip`.
 - Also emits the loose TTFs as convenience assets.
 - Writes `DMSansNerdFont-v<version>.zip.sha256`.
 
-`scripts/verify.py`:
+### Verify (`scripts/verify.py`)
 
-- Asserts exactly **12** patched TTFs in `out/`.
+- Asserts exactly **18** patched TTFs in `out/`.
 - Asserts each file's family name contains "Nerd Font".
 
 ## CI/CD
@@ -126,12 +158,12 @@ font-dm-sans-nerd-font/
 │   ├── DMSans-Italic[opsz,wght].ttf
 │   └── OFL.txt
 ├── scripts/
-│   ├── instance.py                   # varLib.instancer: 2 variable → 6 static
-│   ├── patch.sh                      # docker patcher over build/static/ → out/ (2 flavors)
+│   ├── instance.py                   # varLib.instancer: 2 variable → 18 static
+│   ├── patch.sh                      # docker patcher over build/static/ → out/ (1 flavor)
 │   ├── package.sh                    # zip out/ + emit sha256
-│   └── verify.py                     # assert 12 TTFs, all "Nerd Font"
+│   └── verify.py                     # assert 18 TTFs, all "Nerd Font"
 ├── Casks/
-│   └── font-dm-sans-nerd-font.rb     # reference copy of the cask (12 font stanzas)
+│   └── font-dm-sans-nerd-font.rb     # reference copy of the cask (18 font stanzas)
 ├── .github/
 │   ├── workflows/{ci.yml,release.yml}
 │   ├── ISSUE_TEMPLATE/, pull_request_template.md
@@ -151,9 +183,9 @@ font-dm-sans-nerd-font/
 
 `Casks/font-dm-sans-nerd-font.rb` is the reference; the live copy lives in the tap.
 Placeholder `version "0.0.0"` and zero sha256, `livecheck` via `:github_latest`, and
-one `font` stanza per patched TTF (6 Standard + 6 Mono). Final TTF filenames come from
+one `font` stanza per patched TTF (18 total, one flavor). Final TTF filenames come from
 the patcher output and are filled in once a build runs; expected shape
-`DMSansNerdFont-<Weight>.ttf` and `DMSansNerdFontMono-<Weight>.ttf`.
+`DMSansNerdFont-<Weight>.ttf`.
 
 ## Versioning
 
@@ -163,22 +195,21 @@ the patcher output and are filled in once a build runs; expected shape
 
 ## Naming
 
-Patched family renamed "DM Sans Nerd Font" (and "DM Sans Nerd Font Mono") per the OFL
-Reserved Font Name clause, done automatically by `font-patcher`. README carries the
-same license note as dm-mono.
+Patched family renamed "DM Sans Nerd Font" per the OFL Reserved Font Name clause, done
+automatically by `font-patcher`. README carries the same license note as dm-mono.
 
 ## Out of scope (v1)
 
-- The Propo flavor (dm-mono parity).
-- Weights beyond Light/Regular/Medium (dm-mono parity).
+- Mono and Propo flavors (upstream `font-dm-sans` ships a single form).
 - Multiple opsz instances (single pinned opsz only).
-- npm / Fontsource packaging, woff2/web fonts.
 - Shipping variable-font output (patcher requires statics).
+- npm / Fontsource packaging, woff2/web fonts.
 
 ## Open items to confirm during implementation
 
 - Exact upstream `googlefonts/dm-fonts` commit/tag and the two variable TTF filenames.
-- The variable font's default opsz value (assert, don't guess).
+- The variable font's default opsz value and the exact named-instance list (assert
+  from `fvar` / STAT, don't guess).
 - Exact `nerdfonts/patcher` image digest and its precise CLI flags / mount layout.
 - Exact patched TTF filenames the patcher emits (drives the cask `font` stanzas).
 - fontTools `varLib.instancer` invocation for a clean static with correct name table,
