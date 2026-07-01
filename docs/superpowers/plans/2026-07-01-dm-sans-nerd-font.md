@@ -4,9 +4,9 @@
 
 **Goal:** Build a Homebrew-installable Nerd Fonts patch of the variable font DM Sans, tracking the upstream `font-dm-sans` cask (all 9 named weights, single form), published via a pinned, attested GitHub Release.
 
-**Architecture:** Vendor the two upstream variable TTFs. A new `instance.py` stage (fontTools `varLib.instancer`, run inside the pinned patcher Docker image) pins opsz to the font default and produces 18 static weights. `patch.sh` runs the Nerd Fonts patcher once (Standard flavor only) over those statics → 18 patched TTFs. `verify.py` asserts count + family naming. `package.sh` zips + checksums. CI smoke-tests the build; a `v*` tag triggers a credless, attested Release. A separate tap repo consumes the Release.
+**Architecture:** Vendor the two upstream variable TTFs. A new `instance.py` stage (fontTools `varLib.instancer`, run inside a pinned `python:3.12-slim` image) pins opsz to 14 and produces 18 static weights. `patch.sh` runs the Nerd Fonts patcher once (Standard flavor only) over those statics → 18 patched TTFs. `verify.py` asserts count + family naming. `package.sh` zips + checksums. CI smoke-tests the build; a `v*` tag triggers a credless, attested Release. A separate tap repo consumes the Release.
 
-**Tech Stack:** bash, Docker (`nerdfonts/patcher`, pinned by digest), Python 3 + fontTools (bundled in the patcher image; `4.63.0` in CI), GitHub Actions (SHA-pinned), Homebrew cask Ruby DSL.
+**Tech Stack:** bash, Docker (`nerdfonts/patcher` for patching + `python:3.12-slim` for fontTools, both pinned by digest), fontTools `4.63.0`, GitHub Actions (SHA-pinned), Homebrew cask Ruby DSL.
 
 ## Global Constraints
 
