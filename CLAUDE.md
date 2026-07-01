@@ -74,3 +74,5 @@ credlessly (verifying the attestation). This repo holds no cross-repo secrets.
   committed text; use hyphens.
 - The design spec and implementation plan live under `docs/superpowers/`; consult them
   before changing the build or output matrix.
+- PRs and pushes to `main` run `.github/workflows/ci.yml` (a `patch.sh` + `verify.py`
+  smoke test that publishes nothing). Keep workflows `actionlint`-clean.
