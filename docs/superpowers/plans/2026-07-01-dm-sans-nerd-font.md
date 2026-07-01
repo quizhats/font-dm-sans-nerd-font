@@ -204,6 +204,33 @@ def ps_name(font):
     return n or font["name"].getDebugName(4) or "DMSans"
 
 
+def strip_opsz_from_stat(font):
+    """Drop the opsz AxisValues from STAT.
+
+    DM Sans's STAT names every optical size (9pt, 14pt, ...) with non-elided
+    AxisValue records. If they survive, fontTools' updateFontNames stamps the
+    pinned opsz (e.g. "14pt") into the family/subfamily and the patcher then
+    emits "DM Sans 14pt Nerd Font". Removing them keeps the family "DM Sans".
+    """
+    if "STAT" not in font:
+        return
+    stat = font["STAT"].table
+    opsz_idx = {i for i, a in enumerate(stat.DesignAxisRecord.Axis)
+                if a.AxisTag == "opsz"}
+    if not opsz_idx or not stat.AxisValueArray:
+        return
+    kept = []
+    for av in stat.AxisValueArray.AxisValue:
+        if av.Format == 4:
+            if {r.AxisIndex for r in av.AxisValueRecord} & opsz_idx:
+                continue
+        elif av.AxisIndex in opsz_idx:
+            continue
+        kept.append(av)
+    stat.AxisValueArray.AxisValue = kept
+    stat.AxisValueCount = len(kept)
+
+
 def main():
     os.makedirs(BUILD_DIR, exist_ok=True)
     count = 0
@@ -214,13 +241,14 @@ def main():
         base = ttLib.TTFont(src_path)
         for wght in weight_values(base):
             f = ttLib.TTFont(src_path)
-            # Stage 1: pin weight only, update names. opsz is still an axis here,
-            # so fontTools builds clean "DM Sans <weight>" names from STAT and
-            # never appends an optical-size token.
-            instantiateVariableFont(f, {"wght": wght}, inplace=True, updateFontNames=True)
-            # Stage 2: pin opsz to the text size WITHOUT touching names, so the
-            # opsz value never pollutes the family name.
-            instantiateVariableFont(f, {"opsz": OPSZ_PIN}, inplace=True, updateFontNames=False)
+            # Remove the opsz optical-size names first, then instance both axes
+            # with name updates: the name is built from wght alone, yielding a
+            # clean "DM Sans <weight>" family with no "14pt" token.
+            strip_opsz_from_stat(f)
+            instantiateVariableFont(
+                f, {"opsz": OPSZ_PIN, "wght": wght},
+                inplace=True, updateFontNames=True,
+            )
             out = os.path.join(BUILD_DIR, ps_name(f).replace(" ", "") + ".ttf")
             f.save(out)
             count += 1
