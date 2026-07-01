@@ -184,9 +184,9 @@ BUILD_DIR = os.environ.get("BUILD_DIR", "build/static")
 OPSZ_PIN = 14
 
 
-def weight_locations(font):
-    """One location dict per distinct wght named instance, opsz pinned to 14."""
-    locs, seen = [], set()
+def weight_values(font):
+    """Distinct wght values, one per fvar named instance (9 per file)."""
+    vals, seen = [], set()
     for inst in font["fvar"].instances:
         wght = inst.coordinates.get("wght")
         if wght is None:
@@ -195,8 +195,8 @@ def weight_locations(font):
         if key in seen:
             continue
         seen.add(key)
-        locs.append({"opsz": OPSZ_PIN, "wght": wght})
-    return locs
+        vals.append(wght)
+    return vals
 
 
 def ps_name(font):
@@ -212,9 +212,15 @@ def main():
             continue
         src_path = os.path.join(SRC_DIR, src)
         base = ttLib.TTFont(src_path)
-        for loc in weight_locations(base):
+        for wght in weight_values(base):
             f = ttLib.TTFont(src_path)
-            instantiateVariableFont(f, loc, inplace=True, updateFontNames=True)
+            # Stage 1: pin weight only, update names. opsz is still an axis here,
+            # so fontTools builds clean "DM Sans <weight>" names from STAT and
+            # never appends an optical-size token.
+            instantiateVariableFont(f, {"wght": wght}, inplace=True, updateFontNames=True)
+            # Stage 2: pin opsz to the text size WITHOUT touching names, so the
+            # opsz value never pollutes the family name.
+            instantiateVariableFont(f, {"opsz": OPSZ_PIN}, inplace=True, updateFontNames=False)
             out = os.path.join(BUILD_DIR, ps_name(f).replace(" ", "") + ".ttf")
             f.save(out)
             count += 1
@@ -242,13 +248,18 @@ docker run --rm -i -v "$PWD/build/static:/s:Z" "$FT" \
   sh -c "pip install --quiet fonttools==4.63.0 && python3 -" <<'PY'
 import os
 from fontTools import ttLib
-fams = []
+fulls = []
 for p in sorted(os.listdir("/s")):
     f = ttLib.TTFont(f"/s/{p}")
     assert "fvar" not in f, f"{p} still variable"
-    fams.append(f["name"].getDebugName(4))
-assert len(set(fams)) == 18, f"expected 18 unique styles, got {len(set(fams))}"
-print("OK: 18 unique static styles, none variable")
+    fam = f["name"].getDebugName(16) or f["name"].getDebugName(1) or ""
+    # family must stay clean "DM Sans ..." with NO optical-size token, else the
+    # patcher produces "DMSansPt 14 Nerd Font" instead of "DM Sans Nerd Font".
+    assert fam.startswith("DM Sans"), f"{p}: family {fam!r} does not start with 'DM Sans'"
+    assert "14" not in fam and "pt" not in fam.lower(), f"{p}: opsz token leaked into family {fam!r}"
+    fulls.append(f["name"].getDebugName(4))
+assert len(set(fulls)) == 18, f"expected 18 unique styles, got {len(set(fulls))}"
+print("OK: 18 unique static styles, clean 'DM Sans' family, none variable")
 PY
 ```
 Expected: `static count: 18`, then `OK: 18 unique static styles, none variable`. If the count is wrong, iterate on `weight_locations` (e.g. duplicate wght across opsz) until it passes. Note: the `-i` on the second `docker run` is required for the heredoc to reach `python3 -`.
@@ -323,8 +334,20 @@ n=$(find out -name '*.ttf' | wc -l | tr -d ' ')
 echo "patched: $n"
 test "$n" -eq 18 || { echo "FAIL expected 18 got $n"; exit 1; }
 ls out/
+# assert the patched family is exactly "DM Sans Nerd Font" (no opsz token)
+FT='python:3.12-slim@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf'
+docker run --rm -i -v "$PWD/out:/o:Z" "$FT" \
+  sh -c "pip install --quiet fonttools==4.63.0 && python3 -" <<'PY'
+import os
+from fontTools import ttLib
+for p in sorted(os.listdir("/o")):
+    n = ttLib.TTFont(f"/o/{p}")["name"]
+    fam = n.getDebugName(16) or n.getDebugName(1) or ""
+    assert fam == "DM Sans Nerd Font", f"{p}: family {fam!r} != 'DM Sans Nerd Font'"
+print("OK: all 18 patched families are 'DM Sans Nerd Font'")
+PY
 ```
-Expected: ends `Patched TTFs produced: 18`, `patched: 18`, and `out/` lists filenames like `DMSansNerdFont-Regular.ttf`, `DMSansNerdFont-BoldItalic.ttf`, etc. **Record the exact filenames** — Task 8 (cask) needs them.
+Expected: ends `Patched TTFs produced: 18`, `patched: 18`, `out/` lists `DMSansNerdFont-Regular.ttf`, `DMSansNerdFont-BoldItalic.ttf`, etc., and `OK: all 18 patched families are 'DM Sans Nerd Font'`. **Record the exact filenames** — Task 8 (cask) needs them.
 
 - [ ] **Step 3: Commit**
 
