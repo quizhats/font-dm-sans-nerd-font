@@ -17,11 +17,15 @@ rm -rf "$BUILD_DIR" "$OUT_DIR"
 mkdir -p "$BUILD_DIR" "$OUT_DIR"
 
 # 1. Variable -> 18 statics via fontTools in a pinned python image.
+#    Mount SRC_DIR/BUILD_DIR at fixed container paths and derive the env from
+#    them, so SRC_DIR/BUILD_DIR overrides are honored (not hardcoded).
 docker run --rm \
-  -v "$(pwd):/w:Z" -w /w \
-  -e SRC_DIR="/w/src" -e BUILD_DIR="/w/build/static" \
+  -v "$SRC_DIR:/in:Z" \
+  -v "$BUILD_DIR:/out:Z" \
+  -v "$(pwd)/scripts:/scripts:Z" \
+  -e SRC_DIR=/in -e BUILD_DIR=/out \
   "$FONTTOOLS_IMAGE" \
-  sh -c "pip install --quiet fonttools==4.63.0 && python3 scripts/instance.py"
+  sh -c "pip install --quiet fonttools==4.63.0 && python3 /scripts/instance.py"
 
 # 2. Patch the statics (Standard flavor). --careful keeps existing glyphs.
 docker run --rm \
