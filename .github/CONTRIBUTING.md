@@ -28,11 +28,13 @@ Do not commit patched output; `out/` and `dist/` are gitignored and CI builds th
 
 ## Releases
 
-Releases are cut by pushing a semver `vX.Y.Z` tag. The `release.yml` workflow then
-patches, verifies, packages, attaches a build-provenance attestation, and creates the
-GitHub Release in one run. The `quizhats/homebrew-fonts` tap watches releases and
-bumps its own cask (verifying the attestation), so this repo holds no cross-repo
-credentials.
+Releases are automated with
+[release-please](https://github.com/googleapis/release-please). Do not hand-edit
+versions or push tags manually. Merging Conventional Commits into `main` maintains a
+release PR; merging that PR creates the tagged GitHub Release and, in the same run,
+patches, verifies, packages, attaches a build-provenance attestation, and uploads the
+assets. The `quizhats/homebrew-fonts` tap watches releases and bumps its own cask
+(verifying the attestation), so this repo holds no cross-repo credentials.
 
 ## Good things to contribute
 

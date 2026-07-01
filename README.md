@@ -37,11 +37,13 @@ with the pinned `nerdfonts/patcher` image. Docker is the only local dependency.
 
 ## Releasing
 
-Push a semver `vX.Y.Z` tag. CI instances, patches, packages, creates the GitHub
-Release, and attaches a signed build-provenance attestation. The
-`quizhats/homebrew-fonts` tap watches this repo's releases and updates its own
-cask (verifying the attestation first), so this repo needs no cross-repo
-credentials.
+Releases are automated with
+[release-please](https://github.com/googleapis/release-please). Merging Conventional
+Commits into `main` maintains a release PR; merging that PR tags the version and, in
+the same run, instances, patches, packages, attaches a signed build-provenance
+attestation, and uploads the assets to the GitHub Release. The
+`quizhats/homebrew-fonts` tap watches this repo's releases and updates its own cask
+(verifying the attestation first), so this repo needs no cross-repo credentials.
 
 ## License
 
